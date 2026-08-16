@@ -393,6 +393,31 @@ class TestTsconfigPaths:
         assert helpers_key in graph[app_key]["imports"]
         assert app_key in graph[helpers_key]["importers"]
 
+    def test_graph_resolves_alias_when_project_root_is_parent(self, tmp_path, monkeypatch):
+        """Scan-path tsconfig wins even if get_project_root() is a parent workspace."""
+        workspace = tmp_path
+        pkg = workspace / "apps" / "web"
+        _write(
+            pkg,
+            "tsconfig.json",
+            json.dumps({"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}),
+        )
+        _write(pkg, "src/components/ui/button.tsx", "export const Button = () => null;\n")
+        _write(
+            pkg,
+            "src/pages/example.tsx",
+            "import { Button } from '@/components/ui/button';\nexport default Button;\n",
+        )
+        monkeypatch.setattr(
+            deps_detector_mod, "get_project_root", lambda: workspace
+        )
+        graph = deps_detector_mod.build_dep_graph(pkg)
+        page_key = str((pkg / "src/pages/example.tsx").resolve())
+        button_key = str((pkg / "src/components/ui/button.tsx").resolve())
+        assert button_key in graph[page_key]["imports"]
+        assert page_key in graph[button_key]["importers"]
+        assert graph[button_key]["importer_count"] == 1
+
     def test_cache_keyed_by_root(self, tmp_path):
         """Cache returns same result on second call without re-parsing."""
         _write(
@@ -593,12 +618,12 @@ class TestFindTsconfigRoot:
         result = deps_resolve_mod.find_tsconfig_root(pkg, tmp_path)
         assert result == pkg.resolve()
 
-    def test_no_tsconfig_falls_back_to_project_root(self, tmp_path):
-        """Falls back to project_root when no tsconfig exists anywhere."""
+    def test_no_tsconfig_falls_back_to_scan_path(self, tmp_path):
+        """Falls back to the scanned tree so aliases stay package-local."""
         scan = tmp_path / "some" / "deep" / "dir"
         scan.mkdir(parents=True)
         result = deps_resolve_mod.find_tsconfig_root(scan, tmp_path)
-        assert result == tmp_path.resolve()
+        assert result == scan.resolve()
 
     def test_tsconfig_app_json_also_found(self, tmp_path):
         """Finds tsconfig.app.json as alternative config name."""

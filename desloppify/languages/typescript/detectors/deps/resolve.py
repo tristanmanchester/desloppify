@@ -47,8 +47,9 @@ def find_tsconfig_root(scan_path: Path, project_root: Path) -> Path:
             break
         candidate = candidate.parent
 
-    # Fall back to project_root (load_tsconfig_paths will use its own fallback)
-    return resolved_root
+    # Prefer the scanned tree so aliases resolve against the package being
+    # scanned, not a parent workspace root that has no tsconfig.
+    return scan_path.resolve()
 
 
 def parse_tsconfig_paths(project_root: Path) -> dict[str, str]:

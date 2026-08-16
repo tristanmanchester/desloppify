@@ -62,7 +62,8 @@ def build_dep_graph(
         lambda: {"imports": set(), "importers": set(), "external_imports": set()}
     )
     project_root = get_project_root()
-    tsconfig_root = _find_tsconfig_root(path, project_root)
+    scan_root = path.resolve()
+    tsconfig_root = _find_tsconfig_root(scan_root, project_root)
     tsconfig_paths = _load_tsconfig_paths(tsconfig_root)
 
     ts_files = find_ts_and_tsx_files(path)
@@ -223,8 +224,16 @@ def build_dynamic_import_targets(path: Path, extensions: list[str]) -> set[str]:
 
 def ts_alias_resolver(target: str) -> str:
     """Resolve TS path aliases using tsconfig.json paths."""
+    project_root = get_project_root()
+    cwd = Path.cwd().resolve()
+    search_start = (
+        cwd
+        if cwd == project_root or project_root in cwd.parents
+        else project_root
+    )
+    tsconfig_root = _find_tsconfig_root(search_start, project_root)
     return _ts_alias_resolver(
         target,
         load_paths_fn=_load_tsconfig_paths,
-        project_root=get_project_root(),
+        project_root=tsconfig_root,
     )
