@@ -132,6 +132,13 @@ def _framework_smells_phase(spec: FrameworkSpec) -> DetectorPhase:
 
 
 def _framework_tool_phase(spec: FrameworkSpec, tool: ToolIntegration) -> DetectorPhase:
+    def resolve_cmd(scan_root: Path) -> str:
+        if tool.cmd_resolver is not None:
+            resolved = tool.cmd_resolver(scan_root)
+            if resolved:
+                return resolved
+        return tool.cmd
+
     tool_phase = make_tool_phase(
         tool.label,
         tool.cmd,
@@ -139,6 +146,7 @@ def _framework_tool_phase(spec: FrameworkSpec, tool: ToolIntegration) -> Detecto
         tool.id,
         tool.tier,
         confidence=tool.confidence,
+        cmd_fn=resolve_cmd,
     )
     tool_phase.slow = bool(tool.slow)
 

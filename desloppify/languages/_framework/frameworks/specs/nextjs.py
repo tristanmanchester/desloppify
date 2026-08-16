@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -522,6 +523,32 @@ NEXTJS_SCANNERS: tuple[ScannerRule, ...] = (
 )
 
 
+NEXT_LINT_CMD = "npx --no-install next lint --format json"
+NEXT_LINT_ESLINT_CMD = "npx --no-install eslint . --format json"
+
+
+def resolve_next_lint_command(scan_root: Path) -> str | None:
+    """Use ESLint JSON on Next.js 16+, which removed `next lint`."""
+    package_json = scan_root / "node_modules" / "next" / "package.json"
+    if not package_json.is_file():
+        return None
+    try:
+        data = json.loads(package_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return None
+    raw_version = data.get("version")
+    if not isinstance(raw_version, str) or not raw_version:
+        return None
+    major_token = raw_version.lstrip("vV").split(".", 1)[0]
+    try:
+        major = int(major_token)
+    except ValueError:
+        return None
+    if major >= 16:
+        return NEXT_LINT_ESLINT_CMD
+    return None
+
+
 NEXTJS_SPEC = FrameworkSpec(
     id="nextjs",
     label="Next.js",
@@ -544,14 +571,20 @@ NEXTJS_SPEC = FrameworkSpec(
         ToolIntegration(
             id="next_lint",
             label="next lint",
-            cmd="npx --no-install next lint --format json",
+            cmd=NEXT_LINT_CMD,
             fmt="next_lint",
             tier=2,
             slow=True,
             confidence="high",
+            cmd_resolver=resolve_next_lint_command,
         ),
     ),
 )
 
 
-__all__ = ["NEXTJS_SPEC"]
+__all__ = [
+    "NEXTJS_SPEC",
+    "NEXT_LINT_CMD",
+    "NEXT_LINT_ESLINT_CMD",
+    "resolve_next_lint_command",
+]

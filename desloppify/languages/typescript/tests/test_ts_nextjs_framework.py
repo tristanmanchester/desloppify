@@ -221,6 +221,35 @@ def test_nextjs_smells_phase_emits_issues_when_next_present(tmp_path: Path):
     assert any("next_router_in_app_router" in str(issue.get("id", "")) for issue in issues)
 
 
+@pytest.mark.parametrize(
+    "version,expected",
+    [
+        ("14.2.5", None),
+        ("15.0.0", None),
+        ("16.3.0", "npx --no-install eslint . --format json"),
+        ("v16.0.0", "npx --no-install eslint . --format json"),
+        ("17.0.0", "npx --no-install eslint . --format json"),
+    ],
+)
+def test_resolve_next_lint_command_by_installed_major(tmp_path: Path, version, expected):
+    from desloppify.languages._framework.frameworks.specs.nextjs import (
+        resolve_next_lint_command,
+    )
+
+    pkg = tmp_path / "node_modules" / "next"
+    pkg.mkdir(parents=True)
+    (pkg / "package.json").write_text(f'{{"version": "{version}"}}\n')
+    assert resolve_next_lint_command(tmp_path) == expected
+
+
+def test_resolve_next_lint_command_missing_install_keeps_default(tmp_path: Path):
+    from desloppify.languages._framework.frameworks.specs.nextjs import (
+        resolve_next_lint_command,
+    )
+
+    assert resolve_next_lint_command(tmp_path) is None
+
+
 def test_next_lint_phase_is_skipped_when_include_slow_false():
     run = make_lang_run(TypeScriptConfig())
     selected = plan_scan_mod._select_phases(run, include_slow=False, profile="full")
