@@ -12,6 +12,14 @@ from __future__ import annotations
 
 import textwrap
 
+import pytest
+
+from desloppify.languages._framework.treesitter import is_available
+
+pytestmark = pytest.mark.skipif(
+    not is_available(), reason="tree-sitter-language-pack not installed"
+)
+
 
 def _detect(tmp_path, contents: str):
     from desloppify.languages._framework.treesitter.analysis.unused_imports import (
@@ -72,6 +80,26 @@ def test_go_gopkg_in_versioned_path_uses_package_name(tmp_path):
 
         func main() {
             yaml.Unmarshal(nil, nil)
+        }
+        """,
+    )
+
+    assert findings == []
+
+
+def test_go_k8s_style_version_segment_used_as_identifier(tmp_path):
+    """Some versioned paths really are imported under the vN segment."""
+    findings = _detect(
+        tmp_path,
+        """
+        package main
+
+        import (
+            "k8s.io/api/core/v1"
+        )
+
+        func main() {
+            var _ v1.Pod
         }
         """,
     )

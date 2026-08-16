@@ -151,10 +151,24 @@ def detect_unused_imports(
             # last path segment (versioned modules, gopkg.in-style versioning,
             # hyphenated repo names), so it gets its own conservative resolver
             # instead of the generic path-segment heuristic used elsewhere.
+            # Treat the import as used if any plausible identifier appears:
+            # k8s.io/api/core/v1 is referenced as v1, math/rand/v2 as rand.
             if alias_name is None and spec.grammar == "go":
-                name = _extract_go_package_name(raw_path)
-            else:
-                name = alias_name or _extract_import_name(raw_path)
+                candidates = _go_import_identifier_candidates(raw_path)
+                if not candidates:
+                    continue
+                if any(
+                    re.search(r"\b" + re.escape(candidate) + r"\b", rest)
+                    for candidate in candidates
+                ):
+                    continue
+                entries.append({
+                    "file": filepath,
+                    "line": import_node.start_point[0] + 1,
+                    "name": _extract_go_package_name(raw_path) or candidates[0],
+                })
+                continue
+            name = alias_name or _extract_import_name(raw_path)
             if not name:
                 continue
 
@@ -590,6 +604,34 @@ def _is_go_blank_or_dot_import(import_node) -> bool:
         if import_node.children[i].type in ("blank_identifier", "dot"):
             return True
     return False
+
+
+def _go_import_identifier_candidates(import_path: str) -> list[str]:
+    """Plausible in-code identifiers for a Go import path.
+
+    The last path segment is often the identifier (``k8s.io/api/core/v1``
+    is used as ``v1``), but a major-version suffix is also often *not*
+    the identifier (``math/rand/v2`` is used as ``rand``). Keep both when
+    they are valid identifiers so a used import is not reported.
+    """
+    segments = [s for s in import_path.split("/") if s]
+    if not segments:
+        return []
+
+    names: list[str] = []
+    last = segments[-1]
+    if _GO_VALID_IDENTIFIER_RE.match(last):
+        names.append(last)
+    if len(segments) > 1 and _GO_MAJOR_VERSION_SEGMENT_RE.match(last):
+        previous = segments[-2]
+        if _GO_VALID_IDENTIFIER_RE.match(previous) and previous not in names:
+            names.append(previous)
+    versioned = _GO_VERSIONED_SEGMENT_RE.match(last)
+    if versioned:
+        base = versioned.group(1)
+        if base not in names:
+            names.append(base)
+    return names
 
 
 def _extract_go_package_name(import_path: str) -> str | None:
