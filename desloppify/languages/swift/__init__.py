@@ -17,7 +17,7 @@ generic_lang(
         },
     ],
     depth="shallow",
-    detect_markers=["Package.swift"],
+    detect_markers=["Package.swift", "*.xcodeproj", "*.xcworkspace"],
     treesitter_spec=SWIFT_SPEC,
 )
 

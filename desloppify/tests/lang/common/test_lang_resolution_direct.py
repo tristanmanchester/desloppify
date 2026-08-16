@@ -139,6 +139,40 @@ def test_auto_detect_lang_supports_glob_markers(monkeypatch, tmp_path):
     assert detected == "fsharp"
 
 
+def test_auto_detect_lang_ignores_zero_source_marker_and_uses_file_count(
+    monkeypatch, tmp_path
+):
+    """A package.json with no TS files must not hide a Swift/Xcode tree."""
+    (tmp_path / "package.json").write_text("{}\n")
+    (tmp_path / "App.xcodeproj").mkdir()
+
+    monkeypatch.setattr(
+        registry_state._STATE,
+        "registry",
+        {"typescript": object(), "swift": object()},
+    )
+    monkeypatch.setattr(lang_resolution_mod, "load_all", lambda **_kw: None)
+
+    cfg_by_name = {
+        "typescript": SimpleNamespace(
+            detect_markers=["package.json"],
+            file_finder=lambda _root: [],
+        ),
+        "swift": SimpleNamespace(
+            detect_markers=["Package.swift", "*.xcodeproj"],
+            file_finder=lambda _root: ["App.swift"] * 74,
+        ),
+    }
+    monkeypatch.setattr(
+        lang_resolution_mod,
+        "make_lang_config",
+        lambda name, _cfg_cls: cfg_by_name[name],
+    )
+
+    detected = lang_resolution_mod.auto_detect_lang(tmp_path)
+    assert detected == "swift"
+
+
 def test_available_langs_returns_sorted_list(monkeypatch):
     monkeypatch.setattr(
         registry_state._STATE, "registry", {"zeta": object(), "alpha": object()}

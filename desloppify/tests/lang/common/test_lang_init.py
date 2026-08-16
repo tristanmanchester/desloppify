@@ -151,6 +151,18 @@ def test_auto_detect_no_config_returns_none(tmp_path):
     assert result is None
 
 
+def test_auto_detect_xcode_app_not_typescript_from_package_json(tmp_path):
+    """A Swift Xcode app with a leftover package.json is not TypeScript."""
+    (tmp_path / "package.json").write_text('{"name": "scripts"}\n')
+    (tmp_path / "App.xcodeproj").mkdir()
+    src = tmp_path / "App"
+    src.mkdir()
+    (src / "ContentView.swift").write_text("import SwiftUI\n")
+
+    result = auto_detect_lang(tmp_path)
+    assert result == "swift"
+
+
 def test_auto_detect_csharp_project(tmp_path):
     """Project with .sln and .cs files auto-detects as csharp."""
     (tmp_path / "Example.sln").write_text("Microsoft Visual Studio Solution File")

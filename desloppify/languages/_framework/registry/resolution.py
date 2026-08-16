@@ -82,11 +82,28 @@ def auto_detect_lang(
         if markers and any(_detect_marker_exists(project_root, marker) for marker in markers):
             candidates.append(lang_name)
 
+    def _source_count(lang_name: str) -> int:
+        finder = getattr(configs[lang_name], "file_finder", None)
+        if not callable(finder):
+            return 0
+        try:
+            return len(finder(project_root))
+        except (OSError, TypeError, ValueError):
+            return 0
+
+    # A lone marker with zero source files (e.g. package.json in a Swift
+    # Xcode app) must not beat a language that actually has sources.
+    sourced_candidates = [name for name in candidates if _source_count(name) > 0]
+    if sourced_candidates:
+        candidates = sourced_candidates
+    elif candidates:
+        candidates = []
+
     if not candidates:
         # Marker-less fallback: pick language with most source files.
         best, best_count = None, 0
-        for lang_name, cfg in configs.items():
-            count = len(cfg.file_finder(project_root))
+        for lang_name in configs:
+            count = _source_count(lang_name)
             if count > best_count:
                 best, best_count = lang_name, count
         return best if best_count > 0 else None
@@ -97,7 +114,7 @@ def auto_detect_lang(
     # Multiple candidates: choose language with most source files.
     best, best_count = None, -1
     for lang_name in candidates:
-        count = len(configs[lang_name].file_finder(project_root))
+        count = _source_count(lang_name)
         if count > best_count:
             best, best_count = lang_name, count
     return best
