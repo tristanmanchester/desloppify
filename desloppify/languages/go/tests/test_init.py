@@ -39,6 +39,56 @@ def test_has_core_phases():
     assert "go vet" in labels
 
 
+def test_golangci_lint_json_command_selects_v1_and_v2_flags():
+    from desloppify.languages.go import (
+        GOLANGCI_LINT_V1_JSON_CMD,
+        GOLANGCI_LINT_V2_JSON_CMD,
+        golangci_lint_json_command,
+    )
+
+    assert (
+        golangci_lint_json_command(version_output="golangci-lint has version 1.64.5")
+        == GOLANGCI_LINT_V1_JSON_CMD
+    )
+    assert (
+        golangci_lint_json_command(version_output="golangci-lint has version 2.1.6")
+        == GOLANGCI_LINT_V2_JSON_CMD
+    )
+    assert (
+        golangci_lint_json_command(version_output="golangci-lint has version v2.3.0")
+        == GOLANGCI_LINT_V2_JSON_CMD
+    )
+    assert golangci_lint_json_command(version_output="") == GOLANGCI_LINT_V1_JSON_CMD
+
+
+def test_golangci_lint_phase_uses_v2_flags(monkeypatch, tmp_path):
+    import subprocess
+
+    from desloppify.languages import get_lang
+    from desloppify.languages._framework.generic_parts import tool_factories
+    from desloppify.languages._framework.generic_parts.tool_runner import ToolRunResult
+    from desloppify.languages.go import GOLANGCI_LINT_V2_JSON_CMD
+
+    captured = {}
+
+    def fake_run_tool_result(cmd, path, parser):
+        captured["cmd"] = cmd
+        return ToolRunResult(entries=[], status="empty")
+
+    def fake_subprocess_run(argv, **_kwargs):
+        if list(argv[:2]) == ["golangci-lint", "version"]:
+            return subprocess.CompletedProcess(
+                argv, 0, stdout="golangci-lint has version 2.1.6\n", stderr=""
+            )
+        raise AssertionError(argv)
+
+    monkeypatch.setattr(tool_factories, "run_tool_result", fake_run_tool_result)
+    monkeypatch.setattr("desloppify.languages.go.subprocess.run", fake_subprocess_run)
+    phase = next(phase for phase in get_lang("go").phases if phase.label == "golangci-lint")
+    phase.run(tmp_path, object())
+    assert captured["cmd"] == GOLANGCI_LINT_V2_JSON_CMD
+
+
 def test_integration_depth_full():
     cfg = get_lang("go")
     assert cfg.integration_depth == "full"

@@ -6,6 +6,9 @@ Upgraded from generic_lang to full class-based plugin.
 
 from __future__ import annotations
 
+import re
+import subprocess  # nosec B404
+
 from desloppify.base.discovery.paths import get_area
 from desloppify.languages._framework.base.phase_builders import (
     detector_phase_security,
@@ -40,6 +43,41 @@ from desloppify.languages.go.review import (
 from desloppify.languages.go._zones import GO_ZONE_RULES
 
 GO_ENTRY_PATTERNS = ["/main.go", "/cmd/"]
+GOLANGCI_LINT_V1_JSON_CMD = "golangci-lint run --out-format=json"
+GOLANGCI_LINT_V2_JSON_CMD = (
+    "golangci-lint run --output.json.path stdout --show-stats=false"
+)
+_GOLANGCI_VERSION_RE = re.compile(r"\bversion v?(\d+)\b", re.IGNORECASE)
+
+
+def golangci_lint_json_command(
+    _path=None,
+    *,
+    version_output: str | None = None,
+) -> str:
+    """Pick JSON flags that match the installed golangci-lint major version.
+
+    v1 accepts ``--out-format=json``. v2 removed that flag in favor of
+    ``--output.json.path stdout``. Unknown versions keep the v1 command so
+    existing installs keep working.
+    """
+    text = version_output
+    if text is None:
+        try:
+            proc = subprocess.run(  # nosec B603 B607
+                ["golangci-lint", "version"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            text = f"{proc.stdout}\n{proc.stderr}"
+        except (OSError, subprocess.SubprocessError, TimeoutError):
+            text = ""
+    match = _GOLANGCI_VERSION_RE.search(text or "")
+    if match and int(match.group(1)) >= 2:
+        return GOLANGCI_LINT_V2_JSON_CMD
+    return GOLANGCI_LINT_V1_JSON_CMD
 
 class GoConfig(LangConfig):
     """Go language configuration."""
@@ -57,10 +95,11 @@ class GoConfig(LangConfig):
                 DetectorPhase("Structural analysis", phase_structural),
                 make_tool_phase(
                     "golangci-lint",
-                    "golangci-lint run --out-format=json",
+                    GOLANGCI_LINT_V1_JSON_CMD,
                     "golangci",
                     "golangci_lint",
                     tier=2,
+                    cmd_fn=golangci_lint_json_command,
                 ),
                 make_tool_phase(
                     "go vet", "go vet ./...", "gnu", "vet_error", tier=3
@@ -117,7 +156,10 @@ __all__ = [
     "register",
     "register_hooks",
     "GO_ENTRY_PATTERNS",
+    "GOLANGCI_LINT_V1_JSON_CMD",
+    "GOLANGCI_LINT_V2_JSON_CMD",
     "GO_ZONE_RULES",
+    "golangci_lint_json_command",
     "HOLISTIC_REVIEW_DIMENSIONS",
     "LOW_VALUE_PATTERN",
     "MIGRATION_MIXED_EXTENSIONS",
