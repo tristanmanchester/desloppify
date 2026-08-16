@@ -15,11 +15,22 @@ from desloppify.intelligence.review.feedback_contract import (
 
 
 _SUPPORTED_RUNNERS = {"codex", "opencode", "rovodev"}
+_CLAUDE_RUNNER_ERROR = (
+    "The 'claude' runner does not spawn subprocesses. "
+    "Use --run-batches --dry-run to generate prompt files, "
+    "launch one subagent per prompt file, write JSON output to "
+    "results/batch-N.raw.txt, then import with "
+    "--import-run <run-dir> --scan-after-import."
+)
 
 
 def validate_runner(runner: str, *, colorize_fn) -> None:
     """Validate review batch runner."""
-    if runner in _SUPPORTED_RUNNERS:
+    del colorize_fn
+    normalized = (runner or "").strip().lower()
+    if normalized == "claude":
+        raise CommandError(_CLAUDE_RUNNER_ERROR, exit_code=1)
+    if normalized in _SUPPORTED_RUNNERS:
         return
     supported = ", ".join(sorted(_SUPPORTED_RUNNERS))
     raise CommandError(

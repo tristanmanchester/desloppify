@@ -213,6 +213,23 @@ def test_validate_runner_accepts_rovodev() -> None:
     validate_runner("rovodev", colorize_fn=lambda text, _style: text)
 
 
+def test_validate_runner_rejects_claude_with_dry_run_guidance() -> None:
+    from desloppify.base.exception_sets import CommandError
+    from desloppify.app.commands.review.batch.scope import validate_runner
+
+    with pytest.raises(CommandError, match="does not spawn subprocesses") as exc:
+        validate_runner("claude", colorize_fn=lambda text, _style: text)
+    assert exc.value.exit_code == 1
+    assert "--dry-run" in str(exc.value)
+
+
+def test_select_batch_runner_rejects_claude() -> None:
+    from desloppify.base.exception_sets import CommandError
+
+    with pytest.raises(CommandError, match="does not spawn subprocesses"):
+        orchestrator_mod._select_batch_runner("claude")
+
+
 def test_runner_parser_accepts_rovodev_choice() -> None:
     from desloppify.cli import create_parser
 

@@ -91,6 +91,10 @@ def _select_batch_runner(runner: str):
     the time the dispatch helper is reached during normal flows.
     """
     normalized = (runner or "").strip().lower()
+    if normalized == "claude":
+        from desloppify.app.commands.review.batch.scope import _CLAUDE_RUNNER_ERROR
+
+        raise CommandError(_CLAUDE_RUNNER_ERROR, exit_code=1)
     if normalized == "opencode":
         return run_opencode_batch
     if normalized == "rovodev":
